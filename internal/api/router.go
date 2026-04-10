@@ -1,0 +1,50 @@
+package api
+
+import (
+	"embed"
+	"io/fs"
+	"net/http"
+
+	"github.com/jeffding/obvilys/config"
+	"github.com/jeffding/obvilys/internal/db"
+	"github.com/jeffding/obvilys/internal/storage"
+)
+
+type Server struct {
+	cfg     *config.Config
+	db      *db.Store
+	storage storage.Storage
+	mux     *http.ServeMux
+}
+
+func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, webFS embed.FS) *Server {
+	s := &Server{
+		cfg:     cfg,
+		db:      database,
+		storage: store,
+		mux:     http.NewServeMux(),
+	}
+
+	// API routes
+	s.mux.HandleFunc("POST /api/upload", s.handleUpload)
+	s.mux.HandleFunc("GET /api/file/{id}", s.handleGetMeta)
+	s.mux.HandleFunc("POST /api/file/{id}/auth", s.handleAuth)
+	s.mux.HandleFunc("GET /api/file/{id}/download", s.handleDownload)
+
+	// Frontend — serve from embedded FS
+	webSub, _ := fs.Sub(webFS, "web")
+	fileServer := http.FileServer(http.FS(webSub))
+
+	s.mux.HandleFunc("GET /d/{id}", func(w http.ResponseWriter, r *http.Request) {
+		// Serve index.html for download page (SPA-style)
+		r.URL.Path = "/download.html"
+		fileServer.ServeHTTP(w, r)
+	})
+	s.mux.Handle("GET /", fileServer)
+
+	return s
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mux.ServeHTTP(w, r)
+}

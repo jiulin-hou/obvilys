@@ -1,13 +1,21 @@
 package main
 
 import (
+	"embed"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/jeffding/obvilys/config"
+	"github.com/jeffding/obvilys/internal/api"
+	"github.com/jeffding/obvilys/internal/db"
+	"github.com/jeffding/obvilys/internal/storage"
 )
+
+//go:embed web/*
+var webFS embed.FS
 
 func main() {
 	configPath := flag.String("config", "", "path to config file")
@@ -18,7 +26,21 @@ func main() {
 		log.Fatalf("failed to load config: %v", err)
 	}
 
+	// Init database
+	os.MkdirAll("./data", 0750)
+	database, err := db.New("./data/obvilys.db")
+	if err != nil {
+		log.Fatalf("failed to open database: %v", err)
+	}
+	defer database.Close()
+
+	// Init storage
+	store := storage.NewLocal(cfg.Storage.Path)
+
+	// Init server
+	srv := api.NewServer(cfg, database, store, webFS)
+
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	log.Printf("Obvilys starting on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, nil))
+	log.Fatal(http.ListenAndServe(addr, srv))
 }
