@@ -45,8 +45,19 @@
     return;
   }
 
-  // Populate UI
-  document.getElementById('dlExpiry').textContent = expiresAt.toLocaleString();
+  // Populate UI — expiry countdown
+  function updateCountdown() {
+    const diff = expiresAt - new Date();
+    if (diff <= 0) { document.getElementById('dlExpiry').textContent = '已过期'; return; }
+    const h = Math.floor(diff / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    const s = Math.floor((diff % 60000) / 1000);
+    const label = h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s}s` : `${s}s`;
+    document.getElementById('dlExpiry').textContent = `${expiresAt.toLocaleDateString()} (${label} 后到期)`;
+  }
+  updateCountdown();
+  setInterval(updateCountdown, 1000);
+
   document.getElementById('dlDownloads').textContent =
     meta.max_downloads > 0
       ? `${meta.download_count} / ${meta.max_downloads}`
@@ -82,6 +93,10 @@
   if (meta.has_password) {
     document.getElementById('passwordSection').style.display = '';
     document.getElementById('downloadBtn').disabled = true;
+
+    document.getElementById('dlPassword').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('verifyBtn').click();
+    });
 
     document.getElementById('verifyBtn').addEventListener('click', async () => {
       const pw = document.getElementById('dlPassword').value;
