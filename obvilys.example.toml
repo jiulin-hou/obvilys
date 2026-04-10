@@ -1,0 +1,23 @@
+[server]
+host = "0.0.0.0"
+port = 8080
+base_url = "http://localhost:8080"
+
+[storage]
+type = "local"
+path = "./data/files"
+
+[storage.s3]
+endpoint = "https://s3.amazonaws.com"
+bucket = "my-obvilys-bucket"
+access_key = ""
+secret_key = ""
+region = "us-east-1"
+
+[limits]
+max_file_size = "2GB"
+max_expiry = "7d"
+default_expiry = "24h"
+
+[cleanup]
+interval = "5m"
