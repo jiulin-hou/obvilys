@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Obvilys — 下载文件</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header>
+    <h1>Obvilys</h1>
+    <p>零知识加密文件分享</p>
+  </header>
+
+  <div class="card">
+    <!-- Loading state -->
+    <div id="stateLoading">
+      <p style="text-align:center;color:var(--text-muted)">
+        <span class="spinner"></span>获取文件信息...
+      </p>
+    </div>
+
+    <!-- Error state -->
+    <div id="stateError" style="display:none">
+      <div class="error-msg show" id="stateErrorMsg"></div>
+      <a href="/" style="display:block;margin-top:1rem;text-align:center;color:var(--accent);font-size:0.9rem;">← 返回首页</a>
+    </div>
+
+    <!-- File info + download -->
+    <div id="stateReady" style="display:none">
+      <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:1rem;">
+        <span style="font-size:2rem;">📄</span>
+        <div>
+          <div style="font-weight:600;font-size:1rem;" id="dlFileName">未知文件</div>
+          <div style="font-size:0.82rem;color:var(--text-muted);" id="dlFileSize"></div>
+        </div>
+        <span class="status-badge ok" id="statusBadge">可下载</span>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span>过期时间</span>
+          <span id="dlExpiry">—</span>
+        </div>
+        <div class="meta-item">
+          <span>下载次数</span>
+          <span id="dlDownloads">—</span>
+        </div>
+      </div>
+
+      <!-- Password input -->
+      <div id="passwordSection" style="display:none;margin-bottom:1rem;">
+        <div class="option-group">
+          <label>此文件受密码保护</label>
+          <div style="display:flex;gap:0.5rem;">
+            <input type="password" id="dlPassword" placeholder="输入访问密码">
+            <button class="copy-btn" id="verifyBtn" style="white-space:nowrap;">验证</button>
+          </div>
+          <div class="error-msg" id="passwordError" style="margin-top:0.5rem;"></div>
+        </div>
+      </div>
+
+      <div class="progress-wrap" id="dlProgressWrap">
+        <div class="progress-label">
+          <span id="dlProgressLabel">下载中...</span>
+          <span id="dlProgressPct">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar" id="dlProgressBar"></div>
+        </div>
+      </div>
+
+      <div class="error-msg" id="dlError"></div>
+
+      <button class="btn" id="downloadBtn">下载并解密</button>
+
+      <p style="margin-top:0.75rem;font-size:0.78rem;color:var(--text-muted);text-align:center;">
+        解密在您的浏览器内完成，服务器不会接触到您的文件内容
+      </p>
+    </div>
+  </div>
+
+  <footer>
+    <p><a href="/" style="color:var(--accent);">上传新文件</a></p>
+  </footer>
+
+  <script src="/js/crypto.js"></script>
+  <script src="/js/download.js"></script>
+</body>
+</html>
