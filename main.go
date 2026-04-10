@@ -10,6 +10,7 @@ import (
 
 	"github.com/jeffding/obvilys/config"
 	"github.com/jeffding/obvilys/internal/api"
+	"github.com/jeffding/obvilys/internal/cleanup"
 	"github.com/jeffding/obvilys/internal/db"
 	"github.com/jeffding/obvilys/internal/storage"
 )
@@ -36,6 +37,9 @@ func main() {
 
 	// Init storage
 	store := storage.NewLocal(cfg.Storage.Path)
+
+	// Start cleanup goroutine
+	cleanup.Start(cfg.CleanupInterval(), database, store)
 
 	// Init server
 	srv := api.NewServer(cfg, database, store, webFS)
