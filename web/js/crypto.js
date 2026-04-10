@@ -149,12 +149,19 @@ function base64urlToBuf(str) {
 }
 
 function concatBuffers(bufs) {
-  const total = bufs.reduce((s, b) => s + b.byteLength, 0);
+  // Accept both ArrayBuffer and TypedArray (e.g. Uint8Array chunks from ReadableStream).
+  // Use the correct byteOffset/byteLength when the view is a slice of a larger buffer.
+  const views = bufs.map(b =>
+    ArrayBuffer.isView(b)
+      ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength)
+      : new Uint8Array(b)
+  );
+  const total = views.reduce((s, v) => s + v.byteLength, 0);
   const out = new Uint8Array(total);
   let off = 0;
-  for (const b of bufs) {
-    out.set(new Uint8Array(b), off);
-    off += b.byteLength;
+  for (const v of views) {
+    out.set(v, off);
+    off += v.byteLength;
   }
   return out.buffer;
 }

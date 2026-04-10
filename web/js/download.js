@@ -189,7 +189,7 @@
       }
 
       setProgress('解密中...', 0.5);
-      const encBuf = concatBuffers(chunks.map(c => c.buffer));
+      const encBuf = concatBuffers(chunks);
       const mimeType = fileMeta ? fileMeta.type : 'application/octet-stream';
       const decBlob = await decryptChunked(encBuf, encKey, CHUNK_SIZE, mimeType, p => {
         setProgress('解密中...', 0.5 + p * 0.48);
