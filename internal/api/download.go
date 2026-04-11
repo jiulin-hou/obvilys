@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"database/sql"
 	"io"
 	"net/http"
@@ -22,7 +23,7 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	// Check password protection — require auth_key_hash as query param
 	if f.AuthKeyHash != "" {
 		provided := r.URL.Query().Get("auth")
-		if provided != f.AuthKeyHash {
+		if subtle.ConstantTimeCompare([]byte(provided), []byte(f.AuthKeyHash)) != 1 {
 			http.Error(w, "unauthorized", http.StatusForbidden)
 			return
 		}

@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"log"
 	"time"
 
 	"github.com/jeffding/obvilys/internal/model"
@@ -18,8 +19,12 @@ func New(dsn string) (*Store, error) {
 		return nil, err
 	}
 
-	db.Exec("PRAGMA journal_mode=WAL")
-	db.Exec("PRAGMA busy_timeout=5000")
+	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+		log.Printf("db: PRAGMA journal_mode=WAL: %v", err)
+	}
+	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
+		log.Printf("db: PRAGMA busy_timeout=5000: %v", err)
+	}
 
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS files (
 		id              TEXT PRIMARY KEY,

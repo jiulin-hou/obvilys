@@ -15,7 +15,7 @@ func NewLocal(basePath string) *Local {
 	return &Local{basePath: basePath}
 }
 
-func (l *Local) Save(id string, r io.Reader) (string, error) {
+func (l *Local) Save(id string, r io.Reader) (string, int64, error) {
 	// Use first 2 chars as subdirectory to avoid too many files in one dir
 	subdir := id[:2]
 	dir := filepath.Join(l.basePath, subdir)
@@ -24,16 +24,17 @@ func (l *Local) Save(id string, r io.Reader) (string, error) {
 	path := filepath.Join(dir, id)
 	f, err := os.Create(path)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	defer f.Close()
 
-	if _, err := io.Copy(f, r); err != nil {
+	n, err := io.Copy(f, r)
+	if err != nil {
 		os.Remove(path)
-		return "", err
+		return "", 0, err
 	}
 
-	return path, nil
+	return path, n, nil
 }
 
 func (l *Local) Open(path string) (io.ReadCloser, error) {

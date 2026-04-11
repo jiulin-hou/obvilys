@@ -59,13 +59,11 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 	// Generate ID and save file
 	id := generateID()
-	path, err := s.storage.Save(id, file)
+	path, size, err := s.storage.Save(id, file)
 	if err != nil {
 		http.Error(w, "failed to save file", http.StatusInternalServerError)
 		return
 	}
-
-	size, _ := strconv.ParseInt(r.FormValue("size"), 10, 64)
 
 	now := time.Now().UTC()
 	f := &model.File{

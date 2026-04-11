@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/jeffding/obvilys/config"
 	"github.com/jeffding/obvilys/internal/api"
@@ -38,8 +41,12 @@ func main() {
 	// Init storage
 	store := storage.NewLocal(cfg.Storage.Path)
 
+	// Context for graceful shutdown
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
 	// Start cleanup goroutine
-	cleanup.Start(cfg.CleanupInterval(), database, store)
+	cleanup.Start(ctx, cfg.CleanupInterval(), database, store)
 
 	// Init server
 	srv := api.NewServer(cfg, database, store, webFS)
