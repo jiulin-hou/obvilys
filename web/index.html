@@ -81,6 +81,55 @@
     </div>
   </div>
 
+  <div class="card" style="margin-top:1.5rem;">
+    <h3 style="font-size:1rem;margin-bottom:1rem;">加密聊天室</h3>
+
+    <div class="options" style="grid-template-columns:1fr;">
+      <div class="option-group">
+        <label>最大人数</label>
+        <select id="chatMaxMembers">
+          <option value="2">2 人</option>
+          <option value="5" selected>5 人</option>
+          <option value="10">10 人</option>
+          <option value="20">20 人</option>
+          <option value="50">50 人</option>
+        </select>
+      </div>
+      <div class="option-group">
+        <label>聊天室密码（可选）</label>
+        <input type="password" id="chatPassword" placeholder="留空则无密码保护">
+      </div>
+    </div>
+
+    <button class="btn" id="createChatBtn" style="margin-top:1rem;">创建聊天室</button>
+
+    <div class="result" id="chatResult">
+      <h3>聊天室已创建</h3>
+      <div class="link-row">
+        <div class="link-box" id="chatShareLink"></div>
+        <button class="copy-btn" id="chatCopyBtn">复制链接</button>
+      </div>
+      <div style="margin-top:0.75rem;text-align:center;">
+        <span style="font-size:0.82rem;color:var(--text-muted);">房间号: </span>
+        <span id="chatCode" style="font-family:monospace;font-size:1.1rem;color:var(--accent);letter-spacing:0.15em;"></span>
+      </div>
+      <div class="qr-wrap" id="chatQrWrap">
+        <canvas id="chatQrCanvas"></canvas>
+        <div class="qr-label">扫码加入</div>
+      </div>
+    </div>
+
+    <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--border);">
+      <div class="option-group">
+        <label>通过房间号加入</label>
+        <div style="display:flex;gap:0.5rem;">
+          <input type="text" id="joinCode" placeholder="输入 6 位房间号" maxlength="6" style="font-family:monospace;letter-spacing:0.15em;">
+          <button class="copy-btn" id="joinBtn" style="white-space:nowrap;">加入</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <footer>
     <p>加密密钥仅存在于链接的 # 片段中，服务器永远无法读取您的文件内容</p>
   </footer>
@@ -88,5 +137,93 @@
   <script src="/js/crypto.js"></script>
   <script src="/js/qrcode.min.js"></script>
   <script src="/js/upload.js"></script>
+  <script>
+(function() {
+  const createBtn = document.getElementById('createChatBtn');
+  const chatResult = document.getElementById('chatResult');
+  const chatShareLink = document.getElementById('chatShareLink');
+  const chatCopyBtn = document.getElementById('chatCopyBtn');
+  const chatCodeEl = document.getElementById('chatCode');
+
+  createBtn.addEventListener('click', async () => {
+    createBtn.disabled = true;
+    try {
+      const key = await generateKey();
+      const keyEncoded = await exportKey(key);
+
+      const password = document.getElementById('chatPassword').value;
+      let saltEncoded = '';
+      let authKeyHash = '';
+
+      if (password) {
+        saltEncoded = generateSalt();
+        const encKey = await deriveKey(keyEncoded, password, saltEncoded);
+        const authKeyEncoded = await exportKey(encKey);
+        authKeyHash = await hashAuthKey(authKeyEncoded);
+      }
+
+      const maxMembers = parseInt(document.getElementById('chatMaxMembers').value);
+
+      const resp = await fetch('/api/chat/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          max_members: maxMembers,
+          auth_key_hash: authKeyHash,
+          password_salt: saltEncoded,
+        }),
+      });
+
+      if (!resp.ok) throw new Error(await resp.text());
+      const data = await resp.json();
+
+      const shareUrl = data.url + '#' + keyEncoded;
+      chatShareLink.textContent = shareUrl;
+      chatCodeEl.textContent = data.code;
+      chatResult.classList.add('show');
+
+      if (typeof QRCode !== 'undefined') {
+        QRCode.toCanvas(document.getElementById('chatQrCanvas'), shareUrl, { width: 160, margin: 1 }, () => {});
+      }
+
+      // Auto-open chat room
+      setTimeout(() => { window.open(shareUrl, '_blank'); }, 500);
+
+    } catch (e) {
+      alert('创建聊天室失败: ' + e.message);
+    }
+    createBtn.disabled = false;
+  });
+
+  chatCopyBtn.addEventListener('click', () => {
+    navigator.clipboard.writeText(chatShareLink.textContent).then(() => {
+      chatCopyBtn.textContent = '已复制!';
+      chatCopyBtn.classList.add('copied');
+      setTimeout(() => { chatCopyBtn.textContent = '复制链接'; chatCopyBtn.classList.remove('copied'); }, 2000);
+    });
+  });
+
+  // Join by code
+  document.getElementById('joinBtn').addEventListener('click', async () => {
+    const code = document.getElementById('joinCode').value.trim();
+    if (code.length !== 6) { alert('请输入 6 位房间号'); return; }
+
+    try {
+      const resp = await fetch('/api/chat/code/' + code);
+      if (resp.status === 404) { alert('房间不存在或已关闭'); return; }
+      if (!resp.ok) { alert('查询失败'); return; }
+      const data = await resp.json();
+
+      // Need the key — user must have the share link or we prompt
+      const keyInput = prompt('请输入加密密钥（从分享链接的 # 后面复制）:');
+      if (!keyInput) return;
+
+      window.open('/c/' + data.id + '#' + keyInput, '_blank');
+    } catch (e) {
+      alert('加入失败: ' + e.message);
+    }
+  });
+})();
+</script>
 </body>
 </html>
