@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log"
 	"math/big"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/jeffding/obvilys/internal/storage"
 )
+
+const maxRoomAge = 24 * time.Hour
 
 // Hub manages all active chat rooms.
 type Hub struct {
@@ -32,11 +35,8 @@ func NewHub(store storage.Storage) *Hub {
 // CreateRoom allocates a new room and returns its config.
 func (h *Hub) CreateRoom(maxMembers int, authKeyHash, passwordSalt string) RoomConfig {
 	id := generateRoomID()
-	code := h.generateCode()
 
 	cfg := RoomConfig{
-		ID:           id,
-		Code:         code,
 		MaxMembers:   maxMembers,
 		AuthKeyHash:  authKeyHash,
 		PasswordSalt: passwordSalt,
@@ -45,12 +45,17 @@ func (h *Hub) CreateRoom(maxMembers int, authKeyHash, passwordSalt string) RoomC
 
 	room := newRoom(cfg, h)
 
+	// Generate code and insert atomically under write lock to avoid TOCTOU race
 	h.mu.Lock()
+	code := h.generateCodeLocked()
+	cfg.ID = id
+	cfg.Code = code
+	room.config = cfg
 	h.rooms[id] = room
 	h.codes[code] = id
 	h.mu.Unlock()
 
-	log.Printf("chat: room %s created (code: %s, max: %d)", id, code, maxMembers)
+	log.Printf("chat: room %s created (max: %d)", id, maxMembers)
 	return cfg
 }
 
@@ -93,7 +98,7 @@ func (h *Hub) destroyRoom(id string, filePaths []string) {
 	log.Printf("chat: room %s destroyed, cleaned %d files", id, len(filePaths))
 }
 
-// StartSweep runs a periodic goroutine that destroys empty rooms (safety net).
+// StartSweep runs a periodic goroutine that destroys empty or expired rooms.
 func (h *Hub) StartSweep(ctx context.Context, interval time.Duration) {
 	go func() {
 		ticker := time.NewTicker(interval)
@@ -112,23 +117,38 @@ func (h *Hub) StartSweep(ctx context.Context, interval time.Duration) {
 
 func (h *Hub) sweep() {
 	h.mu.RLock()
-	var empty []string
+	var stale []string
 	for id, r := range h.rooms {
-		if r.onlineCount() == 0 {
-			empty = append(empty, id)
+		if r.onlineCount() == 0 || time.Since(r.createdAt()) > maxRoomAge {
+			stale = append(stale, id)
 		}
 	}
 	h.mu.RUnlock()
 
-	for _, id := range empty {
+	for _, id := range stale {
 		h.mu.Lock()
 		r, ok := h.rooms[id]
-		if ok && r.onlineCount() == 0 {
+		if ok && (r.onlineCount() == 0 || time.Since(r.createdAt()) > maxRoomAge) {
 			r.mu.Lock()
 			r.closed = true
 			filePaths := make([]string, 0, len(r.files))
 			for _, p := range r.files {
 				filePaths = append(filePaths, p)
+			}
+			// Notify remaining clients if room expired with people still in it
+			if len(r.clients) > 0 {
+				evt, _ := json.Marshal(OutMessage{
+					Type:   MsgRoomClosed,
+					Reason: "expired",
+				})
+				for _, c := range r.clients {
+					select {
+					case c.send <- evt:
+					default:
+					}
+					c.close()
+				}
+				r.clients = make(map[string]*Client)
 			}
 			r.mu.Unlock()
 
@@ -137,9 +157,11 @@ func (h *Hub) sweep() {
 			h.mu.Unlock()
 
 			for _, p := range filePaths {
-				h.storage.Delete(p)
+				if err := h.storage.Delete(p); err != nil {
+					log.Printf("chat: sweep failed to delete %s: %v", p, err)
+				}
 			}
-			log.Printf("chat: sweep destroyed empty room %s", id)
+			log.Printf("chat: sweep destroyed room %s", id)
 		} else {
 			h.mu.Unlock()
 		}
@@ -152,15 +174,17 @@ func generateRoomID() string {
 	return hex.EncodeToString(b)
 }
 
-func (h *Hub) generateCode() string {
-	for {
+// generateCodeLocked must be called with h.mu held for writing.
+func (h *Hub) generateCodeLocked() string {
+	for i := 0; i < 1000; i++ {
 		n, _ := rand.Int(rand.Reader, big.NewInt(1000000))
 		code := fmt.Sprintf("%06d", n.Int64())
-		h.mu.RLock()
-		_, exists := h.codes[code]
-		h.mu.RUnlock()
-		if !exists {
+		if _, exists := h.codes[code]; !exists {
 			return code
 		}
 	}
+	// Fallback: use hex to guarantee uniqueness
+	b := make([]byte, 4)
+	rand.Read(b)
+	return hex.EncodeToString(b)
 }

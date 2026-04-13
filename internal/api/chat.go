@@ -6,10 +6,25 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 
+	"github.com/jeffding/obvilys/internal/chat"
 	"nhooyr.io/websocket"
 )
+
+// verifyChatAuth checks password auth for a room. Returns false (and writes HTTP error) if unauthorized.
+func (s *Server) verifyChatAuth(w http.ResponseWriter, r *http.Request, room *chat.Room) bool {
+	if room.Config().AuthKeyHash == "" {
+		return true
+	}
+	auth := r.URL.Query().Get("auth")
+	if auth == "" || subtle.ConstantTimeCompare([]byte(auth), []byte(room.Config().AuthKeyHash)) != 1 {
+		http.Error(w, "unauthorized", http.StatusForbidden)
+		return false
+	}
+	return true
+}
 
 // POST /api/chat/create
 func (s *Server) handleChatCreate(w http.ResponseWriter, r *http.Request) {
@@ -69,18 +84,11 @@ func (s *Server) handleChatWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Verify auth if room has password
-	if room.Config().AuthKeyHash != "" {
-		auth := r.URL.Query().Get("auth")
-		if subtle.ConstantTimeCompare([]byte(auth), []byte(room.Config().AuthKeyHash)) != 1 {
-			http.Error(w, "unauthorized", http.StatusForbidden)
-			return
-		}
+	if !s.verifyChatAuth(w, r, room) {
+		return
 	}
 
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		InsecureSkipVerify: true, // allow any origin for dev
-	})
+	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
 	}
@@ -94,6 +102,10 @@ func (s *Server) handleChatUpload(w http.ResponseWriter, r *http.Request) {
 	room := s.hub.GetRoom(roomID)
 	if room == nil {
 		http.Error(w, "room not found", http.StatusNotFound)
+		return
+	}
+
+	if !s.verifyChatAuth(w, r, room) {
 		return
 	}
 
@@ -112,10 +124,10 @@ func (s *Server) handleChatUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	// Generate file ID and save to temp storage
 	fileID := generateChatFileID()
 	path, _, err := s.storage.Save("chat-"+roomID+"-"+fileID, file)
 	if err != nil {
+		log.Printf("chat: upload save failed for room %s: %v", roomID, err)
 		http.Error(w, "failed to save file", http.StatusInternalServerError)
 		return
 	}
@@ -139,6 +151,10 @@ func (s *Server) handleChatFileDownload(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if !s.verifyChatAuth(w, r, room) {
+		return
+	}
+
 	path, ok := room.GetFilePath(fileID)
 	if !ok {
 		http.Error(w, "file not found", http.StatusNotFound)
@@ -147,6 +163,7 @@ func (s *Server) handleChatFileDownload(w http.ResponseWriter, r *http.Request) 
 
 	rc, err := s.storage.Open(path)
 	if err != nil {
+		log.Printf("chat: file read failed for room %s file %s: %v", roomID, fileID, err)
 		http.Error(w, "file read error", http.StatusInternalServerError)
 		return
 	}

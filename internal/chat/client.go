@@ -40,6 +40,9 @@ func (c *Client) readPump(ctx context.Context) {
 		c.room.leave(c)
 	}()
 
+	// Limit incoming messages to 64KB (text messages are small; files go via HTTP upload)
+	c.conn.SetReadLimit(64 * 1024)
+
 	for {
 		_, data, err := c.conn.Read(ctx)
 		if err != nil {

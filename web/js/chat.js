@@ -1,7 +1,6 @@
 // Chat room client logic
 
 (async function () {
-  // Parse room ID from URL path: /c/<id>
   const pathParts = location.pathname.split('/');
   const roomId = pathParts[pathParts.length - 1];
   const keyEncoded = location.hash.slice(1);
@@ -38,7 +37,6 @@
   // Resolve encryption key
   let encKey;
   if (keyEncoded) {
-    // Have key from URL fragment — use directly (works for both password and non-password rooms)
     try {
       encKey = await importKey(keyEncoded);
     } catch (e) {
@@ -46,7 +44,6 @@
       return;
     }
   } else if (roomInfo.has_password) {
-    // No key in URL but room has password — derive from password
     const password = prompt('请输入聊天室密码:');
     if (!password) { showError('未输入密码。'); return; }
     try {
@@ -91,17 +88,34 @@
 
   let selectedFile = null;
 
-  // --- UI helpers ---
-  function addMessage(html, cls) {
+  // --- UI helpers (XSS-safe: never use innerHTML with external data) ---
+  function addTextMessage(text, cls) {
     const div = document.createElement('div');
     div.className = 'chat-msg ' + cls;
-    div.innerHTML = html;
+    div.textContent = text;
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function addFileMessage(fileName, fileSize, fileId, cls) {
+    const div = document.createElement('div');
+    div.className = 'chat-msg ' + cls;
+    const inner = document.createElement('div');
+    inner.className = 'chat-msg-file';
+    if (fileId) inner.dataset.fileId = fileId;
+    inner.dataset.fileName = fileName;
+    inner.textContent = fileName + ' (' + formatBytes(fileSize) + ')';
+    div.appendChild(inner);
     messagesEl.appendChild(div);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
   function addSystemMsg(text) {
-    addMessage(text, 'system');
+    const div = document.createElement('div');
+    div.className = 'chat-msg system';
+    div.textContent = text;
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
   function updateOnline(n) {
@@ -131,7 +145,7 @@
   ws.onopen = () => {
     showState('Chat');
     roomCodeEl.textContent = '房间号: ' + roomInfo.code;
-    updateOnline(roomInfo.online + 1);
+    updateOnline(roomInfo.online);
     addSystemMsg('已连接到聊天室');
   };
 
@@ -146,45 +160,46 @@
   };
 
   ws.onmessage = async (evt) => {
-    let msg;
-    try { msg = JSON.parse(evt.data); } catch { return; }
+    try {
+      let msg;
+      try { msg = JSON.parse(evt.data); } catch { return; }
 
-    switch (msg.type) {
-      case 'text': {
-        try {
-          const text = await decryptText(msg.data);
-          const escaped = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-          addMessage(escaped, 'theirs');
-        } catch {
-          addMessage('[解密失败]', 'theirs');
+      switch (msg.type) {
+        case 'text': {
+          try {
+            const text = await decryptText(msg.data);
+            addTextMessage(text, 'theirs');
+          } catch {
+            addTextMessage('[解密失败]', 'theirs');
+          }
+          break;
         }
-        break;
-      }
-      case 'file': {
-        try {
-          const meta = await decryptMeta(msg.encrypted_meta, encKey);
-          const fileId = msg.file_id;
-          const html = '<div class="chat-msg-file" data-file-id="' + fileId + '">' +
-            meta.name + ' (' + formatBytes(meta.size) + ')' +
-            '</div>';
-          addMessage(html, 'theirs');
-        } catch {
-          addMessage('[文件消息解密失败]', 'theirs');
+        case 'file': {
+          try {
+            const meta = await decryptMeta(msg.encrypted_meta, encKey);
+            const name = typeof meta.name === 'string' ? meta.name : 'unknown';
+            const size = typeof meta.size === 'number' ? meta.size : 0;
+            addFileMessage(name, size, msg.file_id, 'theirs');
+          } catch {
+            addTextMessage('[文件消息解密失败]', 'theirs');
+          }
+          break;
         }
-        break;
+        case 'join':
+          updateOnline(msg.online);
+          addSystemMsg('有人加入了聊天室');
+          break;
+        case 'leave':
+          updateOnline(msg.online);
+          addSystemMsg('有人离开了聊天室');
+          break;
+        case 'room_closed':
+          addSystemMsg('聊天室已关闭: ' + (msg.reason === 'owner_left' ? '房主已离开' : '房间已被关闭'));
+          ws.close();
+          break;
       }
-      case 'join':
-        updateOnline(msg.online);
-        addSystemMsg('有人加入了聊天室');
-        break;
-      case 'leave':
-        updateOnline(msg.online);
-        addSystemMsg('有人离开了聊天室');
-        break;
-      case 'room_closed':
-        addSystemMsg('聊天室已关闭: ' + (msg.reason === 'owner_left' ? '房主已离开' : msg.reason));
-        ws.close();
-        break;
+    } catch (e) {
+      console.error('chat: onmessage error:', e);
     }
   };
 
@@ -196,8 +211,7 @@
     const encrypted = await encryptText(text);
     ws.send(JSON.stringify({ type: 'text', data: encrypted }));
 
-    const escaped = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    addMessage(escaped, 'mine');
+    addTextMessage(text, 'mine');
     msgInput.value = '';
   }
 
@@ -230,36 +244,33 @@
     fileSendBtn.disabled = true;
 
     try {
-      // Encrypt file
       const encBuf = await encryptChunked(selectedFile, encKey);
       const encBlob = new Blob([encBuf], { type: 'application/octet-stream' });
 
-      // Encrypt metadata
       const meta = { name: selectedFile.name, type: selectedFile.type || 'application/octet-stream', size: selectedFile.size };
       const encMeta = await encryptMeta(meta, encKey);
 
-      // Upload via HTTP
       const form = new FormData();
       form.append('file', encBlob, 'encrypted');
-      const resp = await fetch('/api/chat/' + roomId + '/upload', { method: 'POST', body: form });
+      let uploadUrl = '/api/chat/' + roomId + '/upload';
+      if (authHash) uploadUrl += '?auth=' + encodeURIComponent(authHash);
+      const resp = await fetch(uploadUrl, { method: 'POST', body: form });
       if (!resp.ok) throw new Error('上传失败');
       const data = await resp.json();
 
-      // Broadcast file message via WebSocket
       ws.send(JSON.stringify({
         type: 'file',
         file_id: data.file_id,
         encrypted_meta: encMeta,
       }));
 
-      // Show in own chat
-      addMessage('<div class="chat-msg-file">' + meta.name + ' (' + formatBytes(meta.size) + ')</div>', 'mine');
+      addFileMessage(meta.name, meta.size, null, 'mine');
 
       selectedFile = null;
       fileInput.value = '';
       filePreview.style.display = 'none';
     } catch (e) {
-      alert('文件发送失败: ' + e.message);
+      addSystemMsg('文件发送失败: ' + e.message);
     }
     fileSendBtn.disabled = false;
   });
@@ -270,33 +281,37 @@
     if (!fileEl || !fileEl.dataset.fileId) return;
 
     const fileId = fileEl.dataset.fileId;
+    const fileName = fileEl.dataset.fileName || 'download';
     try {
-      // Download encrypted file
-      const resp = await fetch('/api/chat/' + roomId + '/file/' + fileId);
+      let dlUrl = '/api/chat/' + roomId + '/file/' + fileId;
+      if (authHash) dlUrl += '?auth=' + encodeURIComponent(authHash);
+      const resp = await fetch(dlUrl);
       if (!resp.ok) throw new Error('下载失败');
 
       const reader = resp.body.getReader();
       const chunks = [];
+      let totalBytes = 0;
+      const maxBytes = 2 * 1024 * 1024 * 1024; // 2GB safety limit
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) throw new Error('文件过大');
         chunks.push(value);
       }
       const encBuf = concatBuffers(chunks);
 
-      // Decrypt file
       const decBlob = await decryptChunked(encBuf, encKey, CHUNK_SIZE, 'application/octet-stream');
 
-      // Trigger download
       const url = URL.createObjectURL(decBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = fileEl.textContent.split(' (')[0] || 'download';
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
     } catch (e) {
-      alert('文件下载失败: ' + e.message);
+      addSystemMsg('文件下载失败: ' + e.message);
     }
   });
 

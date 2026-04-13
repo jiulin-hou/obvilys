@@ -68,6 +68,22 @@ func main() {
 		log.Fatalf("failed to generate TLS cert: %v", err)
 	}
 
+	httpSrv := &http.Server{
+		Addr:    addr,
+		Handler: srv,
+	}
+
+	// Graceful shutdown
+	go func() {
+		<-ctx.Done()
+		log.Println("Obvilys shutting down...")
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer shutdownCancel()
+		httpSrv.Shutdown(shutdownCtx)
+	}()
+
 	log.Printf("Obvilys starting on https://%s", addr)
-	log.Fatal(http.ListenAndServeTLS(addr, certFile, keyFile, srv))
+	if err := httpSrv.ListenAndServeTLS(certFile, keyFile); err != http.ErrServerClosed {
+		log.Fatalf("server error: %v", err)
+	}
 }
