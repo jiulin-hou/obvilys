@@ -19,6 +19,7 @@ import (
 	"github.com/jeffding/obvilys/internal/cleanup"
 	"github.com/jeffding/obvilys/internal/db"
 	"github.com/jeffding/obvilys/internal/storage"
+	"github.com/jeffding/obvilys/internal/tlscert"
 )
 
 //go:embed web/*
@@ -59,6 +60,14 @@ func main() {
 	srv := api.NewServer(cfg, database, store, chatHub, webFS)
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
-	log.Printf("Obvilys starting on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, srv))
+
+	// Auto-generate self-signed TLS cert for secure context (Web Crypto API requires HTTPS)
+	certFile := "./data/cert.pem"
+	keyFile := "./data/key.pem"
+	if err := tlscert.EnsureSelfSigned(certFile, keyFile); err != nil {
+		log.Fatalf("failed to generate TLS cert: %v", err)
+	}
+
+	log.Printf("Obvilys starting on https://%s", addr)
+	log.Fatal(http.ListenAndServeTLS(addr, certFile, keyFile, srv))
 }
