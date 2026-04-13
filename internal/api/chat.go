@@ -156,7 +156,7 @@ func (s *Server) handleChatFileDownload(w http.ResponseWriter, r *http.Request) 
 	io.Copy(w, rc)
 }
 
-// GET /api/chat/code/{code}
+// GET /api/room/join/{code}
 func (s *Server) handleChatCodeLookup(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	room := s.hub.GetRoomByCode(code)

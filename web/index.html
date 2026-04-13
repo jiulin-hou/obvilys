@@ -209,7 +209,7 @@
     if (code.length !== 6) { alert('请输入 6 位房间号'); return; }
 
     try {
-      const resp = await fetch('/api/chat/code/' + code);
+      const resp = await fetch('/api/room/join/' + code);
       if (resp.status === 404) { alert('房间不存在或已关闭'); return; }
       if (!resp.ok) { alert('查询失败'); return; }
       const data = await resp.json();

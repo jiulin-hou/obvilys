@@ -36,11 +36,11 @@ func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, hu
 
 	// Chat API routes
 	s.mux.HandleFunc("POST /api/chat/create", s.handleChatCreate)
+	s.mux.HandleFunc("GET /api/room/join/{code}", s.handleChatCodeLookup)
 	s.mux.HandleFunc("GET /api/chat/{id}/info", s.handleChatInfo)
 	s.mux.HandleFunc("GET /ws/chat/{id}", s.handleChatWS)
 	s.mux.HandleFunc("POST /api/chat/{id}/upload", s.handleChatUpload)
 	s.mux.HandleFunc("GET /api/chat/{id}/file/{fid}", s.handleChatFileDownload)
-	s.mux.HandleFunc("GET /api/chat/code/{code}", s.handleChatCodeLookup)
 
 	// Frontend — serve from embedded FS
 	webSub, _ := fs.Sub(webFS, "web")
