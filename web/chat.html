@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Obvilys — 加密聊天室</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/chat.css">
+</head>
+<body>
+  <header>
+    <h1>Obvilys</h1>
+    <p>端到端加密聊天室</p>
+  </header>
+
+  <!-- Loading -->
+  <div class="card" id="stateLoading">
+    <p style="text-align:center;color:var(--text-muted)">
+      <span class="spinner"></span>连接聊天室...
+    </p>
+  </div>
+
+  <!-- Error -->
+  <div class="card" id="stateError" style="display:none">
+    <div class="error-msg show" id="errorText"></div>
+    <a href="/" style="display:block;margin-top:1rem;text-align:center;color:var(--accent);font-size:0.9rem;">← 返回首页</a>
+  </div>
+
+  <!-- Chat UI -->
+  <div class="chat-container" id="stateChat" style="display:none">
+    <div class="chat-header">
+      <div class="chat-room-info">
+        <span class="chat-room-code" id="roomCode"></span>
+        <span class="chat-online" id="onlineCount"></span>
+      </div>
+      <button class="chat-leave-btn" id="leaveBtn">离开</button>
+    </div>
+
+    <div class="chat-messages" id="messages"></div>
+
+    <div class="chat-input-area">
+      <div class="chat-input-row">
+        <input type="text" id="msgInput" placeholder="输入消息..." autocomplete="off">
+        <label class="chat-file-label" for="chatFileInput" title="发送文件">+</label>
+        <input type="file" id="chatFileInput" style="display:none">
+        <button class="btn chat-send-btn" id="sendBtn">发送</button>
+      </div>
+      <div class="chat-file-preview" id="filePreview" style="display:none">
+        <span id="filePreviewName"></span>
+        <button id="filePreviewCancel">x</button>
+        <button class="btn" id="fileSendBtn" style="padding:0.3rem 0.8rem;font-size:0.85rem;">发送文件</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>所有消息和文件在浏览器端加密，服务器只转发密文</p>
+  </footer>
+
+  <script src="/js/crypto.js"></script>
+  <script src="/js/chat.js"></script>
+</body>
+</html>
