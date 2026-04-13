@@ -18,8 +18,8 @@
     showState('Error');
   }
 
-  if (!roomId || !keyEncoded) {
-    showError('无效的聊天室链接：缺少房间 ID 或加密密钥。');
+  if (!roomId) {
+    showError('无效的聊天室链接：缺少房间 ID。');
     return;
   }
 
@@ -35,19 +35,29 @@
     return;
   }
 
-  // Derive encryption key (with optional password from prompt)
+  // Resolve encryption key
   let encKey;
-  if (roomInfo.has_password) {
-    const password = prompt('此聊天室需要密码:');
+  if (keyEncoded) {
+    // Have key from URL fragment — use directly (works for both password and non-password rooms)
+    try {
+      encKey = await importKey(keyEncoded);
+    } catch (e) {
+      showError('密钥无效: ' + e.message);
+      return;
+    }
+  } else if (roomInfo.has_password) {
+    // No key in URL but room has password — derive from password
+    const password = prompt('请输入聊天室密码:');
     if (!password) { showError('未输入密码。'); return; }
     try {
-      encKey = await deriveKey(keyEncoded, password, roomInfo.password_salt);
+      encKey = await deriveKeyFromPassword(password, roomInfo.password_salt);
     } catch (e) {
       showError('密钥派生失败: ' + e.message);
       return;
     }
   } else {
-    encKey = await importKey(keyEncoded);
+    showError('无效的聊天室链接：缺少加密密钥。');
+    return;
   }
 
   // Compute auth hash for WebSocket connection

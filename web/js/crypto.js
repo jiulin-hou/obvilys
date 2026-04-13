@@ -117,6 +117,28 @@ async function deriveKey(secretEncoded, password, saltEncoded) {
   );
 }
 
+// Derive key from password + salt only (no base secret needed).
+// Used for password-protected chat rooms where the password IS the key material.
+async function deriveKeyFromPassword(password, saltEncoded) {
+  const salt = base64urlToBuf(saltEncoded);
+  const passKey = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']
+  );
+  const passBits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' },
+    passKey, 256
+  );
+
+  const hkdfKey = await crypto.subtle.importKey('raw', passBits, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode('obvilys-chat-key') },
+    hkdfKey,
+    { name: 'AES-GCM', length: 256 },
+    true,
+    ['encrypt', 'decrypt']
+  );
+}
+
 // Generate random salt for PBKDF2 (base64url encoded).
 function generateSalt() {
   return bufToBase64url(crypto.getRandomValues(new Uint8Array(16)).buffer);

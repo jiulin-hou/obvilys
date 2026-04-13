@@ -148,21 +148,22 @@
   createBtn.addEventListener('click', async () => {
     createBtn.disabled = true;
     try {
-      const key = await generateKey();
-      const keyEncoded = await exportKey(key);
-
       const password = document.getElementById('chatPassword').value;
-      let saltEncoded = '';
-      let authKeyHash = '';
+      const maxMembers = parseInt(document.getElementById('chatMaxMembers').value);
+
+      let keyEncoded, saltEncoded = '', authKeyHash = '';
 
       if (password) {
+        // Password-protected: derive key purely from password + salt
         saltEncoded = generateSalt();
-        const encKey = await deriveKey(keyEncoded, password, saltEncoded);
-        const authKeyEncoded = await exportKey(encKey);
-        authKeyHash = await hashAuthKey(authKeyEncoded);
+        const encKey = await deriveKeyFromPassword(password, saltEncoded);
+        keyEncoded = await exportKey(encKey);
+        authKeyHash = await hashAuthKey(keyEncoded);
+      } else {
+        // No password: random key, only accessible via share link
+        const key = await generateKey();
+        keyEncoded = await exportKey(key);
       }
-
-      const maxMembers = parseInt(document.getElementById('chatMaxMembers').value);
 
       const resp = await fetch('/api/chat/create', {
         method: 'POST',
@@ -214,11 +215,20 @@
       if (!resp.ok) { alert('查询失败'); return; }
       const data = await resp.json();
 
-      // Need the key — user must have the share link or we prompt
-      const keyInput = prompt('请输入加密密钥（从分享链接的 # 后面复制）:');
-      if (!keyInput) return;
+      let keyEncoded;
+      if (data.has_password) {
+        // Password room: derive key from password
+        const pw = prompt('请输入聊天室密码:');
+        if (!pw) return;
+        const encKey = await deriveKeyFromPassword(pw, data.password_salt);
+        keyEncoded = await exportKey(encKey);
+      } else {
+        // No password: need the key from share link
+        keyEncoded = prompt('此聊天室无密码保护，请输入分享链接中 # 后面的密钥:');
+        if (!keyEncoded) return;
+      }
 
-      window.open('/c/' + data.id + '#' + keyInput, '_blank');
+      window.open('/c/' + data.id + '#' + keyEncoded, '_blank');
     } catch (e) {
       alert('加入失败: ' + e.message);
     }
