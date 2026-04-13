@@ -33,22 +33,22 @@
         <span class="chat-room-code" id="roomCode"></span>
         <span class="chat-online" id="onlineCount"></span>
       </div>
-      <button class="chat-leave-btn" id="leaveBtn">离开</button>
+      <button type="button" class="chat-leave-btn" id="leaveBtn">离开</button>
     </div>
 
-    <div class="chat-messages" id="messages"></div>
+    <div class="chat-messages" id="messages" aria-live="polite"></div>
 
     <div class="chat-input-area">
       <div class="chat-input-row">
         <input type="text" id="msgInput" placeholder="输入消息..." autocomplete="off">
         <label class="chat-file-label" for="chatFileInput" title="发送文件">+</label>
         <input type="file" id="chatFileInput" style="display:none">
-        <button class="btn chat-send-btn" id="sendBtn">发送</button>
+        <button type="button" class="btn chat-send-btn" id="sendBtn">发送</button>
       </div>
       <div class="chat-file-preview" id="filePreview" style="display:none">
         <span id="filePreviewName"></span>
-        <button id="filePreviewCancel">x</button>
-        <button class="btn" id="fileSendBtn" style="padding:0.3rem 0.8rem;font-size:0.85rem;">发送文件</button>
+        <button type="button" id="filePreviewCancel">x</button>
+        <button type="button" class="btn" id="fileSendBtn" style="padding:0.3rem 0.8rem;font-size:0.85rem;">发送文件</button>
       </div>
     </div>
   </div>

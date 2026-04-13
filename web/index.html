@@ -187,8 +187,8 @@
         QRCode.toCanvas(document.getElementById('chatQrCanvas'), shareUrl, { width: 160, margin: 1 }, () => {});
       }
 
-      // Auto-open chat room
-      setTimeout(() => { window.open(shareUrl, '_blank'); }, 500);
+      // Open chat room directly (must be in click handler to avoid popup blocker)
+      window.open(shareUrl, '_blank');
 
     } catch (e) {
       alert('创建聊天室失败: ' + e.message);
@@ -201,13 +201,13 @@
       chatCopyBtn.textContent = '已复制!';
       chatCopyBtn.classList.add('copied');
       setTimeout(() => { chatCopyBtn.textContent = '复制链接'; chatCopyBtn.classList.remove('copied'); }, 2000);
-    });
+    }).catch(() => {});
   });
 
   // Join by code
   document.getElementById('joinBtn').addEventListener('click', async () => {
     const code = document.getElementById('joinCode').value.trim();
-    if (code.length !== 6) { alert('请输入 6 位房间号'); return; }
+    if (!/^\d{6}$/.test(code)) { alert('请输入 6 位数字房间号'); return; }
 
     try {
       const resp = await fetch('/api/room/join/' + code);
