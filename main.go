@@ -11,8 +11,11 @@ import (
 	"os/signal"
 	"syscall"
 
+	"time"
+
 	"github.com/jeffding/obvilys/config"
 	"github.com/jeffding/obvilys/internal/api"
+	"github.com/jeffding/obvilys/internal/chat"
 	"github.com/jeffding/obvilys/internal/cleanup"
 	"github.com/jeffding/obvilys/internal/db"
 	"github.com/jeffding/obvilys/internal/storage"
@@ -48,8 +51,12 @@ func main() {
 	// Start cleanup goroutine
 	cleanup.Start(ctx, cfg.CleanupInterval(), database, store)
 
+	// Init chat hub
+	chatHub := chat.NewHub(store)
+	chatHub.StartSweep(ctx, 60*time.Second)
+
 	// Init server
-	srv := api.NewServer(cfg, database, store, webFS)
+	srv := api.NewServer(cfg, database, store, chatHub, webFS)
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	log.Printf("Obvilys starting on %s", addr)

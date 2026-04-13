@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/jeffding/obvilys/config"
+	"github.com/jeffding/obvilys/internal/chat"
 	"github.com/jeffding/obvilys/internal/db"
 	"github.com/jeffding/obvilys/internal/storage"
 )
@@ -14,30 +15,43 @@ type Server struct {
 	cfg     *config.Config
 	db      *db.Store
 	storage storage.Storage
+	hub     *chat.Hub
 	mux     *http.ServeMux
 }
 
-func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, webFS embed.FS) *Server {
+func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, hub *chat.Hub, webFS embed.FS) *Server {
 	s := &Server{
 		cfg:     cfg,
 		db:      database,
 		storage: store,
+		hub:     hub,
 		mux:     http.NewServeMux(),
 	}
 
-	// API routes
+	// File sharing API routes
 	s.mux.HandleFunc("POST /api/upload", s.handleUpload)
 	s.mux.HandleFunc("GET /api/file/{id}", s.handleGetMeta)
 	s.mux.HandleFunc("POST /api/file/{id}/auth", s.handleAuth)
 	s.mux.HandleFunc("GET /api/file/{id}/download", s.handleDownload)
+
+	// Chat API routes
+	s.mux.HandleFunc("POST /api/chat/create", s.handleChatCreate)
+	s.mux.HandleFunc("GET /api/chat/{id}/info", s.handleChatInfo)
+	s.mux.HandleFunc("GET /ws/chat/{id}", s.handleChatWS)
+	s.mux.HandleFunc("POST /api/chat/{id}/upload", s.handleChatUpload)
+	s.mux.HandleFunc("GET /api/chat/{id}/file/{fid}", s.handleChatFileDownload)
+	s.mux.HandleFunc("GET /api/chat/code/{code}", s.handleChatCodeLookup)
 
 	// Frontend — serve from embedded FS
 	webSub, _ := fs.Sub(webFS, "web")
 	fileServer := http.FileServer(http.FS(webSub))
 
 	s.mux.HandleFunc("GET /d/{id}", func(w http.ResponseWriter, r *http.Request) {
-		// Serve index.html for download page (SPA-style)
 		r.URL.Path = "/download.html"
+		fileServer.ServeHTTP(w, r)
+	})
+	s.mux.HandleFunc("GET /c/{id}", func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = "/chat.html"
 		fileServer.ServeHTTP(w, r)
 	})
 	s.mux.Handle("GET /", fileServer)
