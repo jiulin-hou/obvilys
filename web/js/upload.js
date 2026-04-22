@@ -101,10 +101,9 @@ async function doUpload() {
 
     // 4. Encrypt file content
     setProgress('加密文件内容...', 0.1);
-    const encryptedBuf = await encryptChunked(selectedFile, encKey, CHUNK_SIZE, p => {
+    const encryptedBlob = await encryptChunked(selectedFile, encKey, CHUNK_SIZE, p => {
       setProgress('加密文件内容...', 0.1 + p * 0.6);
     });
-    const encryptedBlob = new Blob([encryptedBuf], { type: 'application/octet-stream' });
 
     // 5. Upload
     setProgress('上传中...', 0.7);

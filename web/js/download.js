@@ -121,6 +121,7 @@
         pwErrEl.classList.add('show');
         return;
       }
+      const vData = await vResp.json();
 
       // Password correct — derive key and decrypt meta
       const res = await tryDecryptMeta(pw);
@@ -136,8 +137,8 @@
       document.getElementById('passwordSection').style.display = 'none';
       document.getElementById('downloadBtn').disabled = false;
 
-      // Store authHash for download request
-      document.getElementById('downloadBtn').dataset.auth = authHash;
+      // Store one-time token for the download request
+      document.getElementById('downloadBtn').dataset.token = vData.token;
     });
   }
 
@@ -163,37 +164,24 @@
     }
 
     try {
-      // Build download URL
-      let dlUrl = '/api/file/' + fileId + '/download';
-      const auth = btn.dataset.auth;
-      if (auth) dlUrl += '?auth=' + encodeURIComponent(auth);
+      const dlUrl = '/api/file/' + fileId + '/download';
+      const token = btn.dataset.token;
+      setProgress('下载并解密中...', 0.05);
 
-      setProgress('下载中...', 0.05);
-      const resp = await fetch(dlUrl);
+      const resp = await fetch(dlUrl, {
+        headers: token ? { 'X-Download-Token': token } : {},
+      });
       if (resp.status === 410) throw new Error('下载次数已达上限');
       if (resp.status === 403) throw new Error('访问被拒绝');
       if (!resp.ok) throw new Error('下载失败: ' + resp.statusText);
 
-      // Stream into ArrayBuffer with progress
       const contentLength = Number(resp.headers.get('Content-Length')) || 0;
-      const reader = resp.body.getReader();
-      const chunks = [];
-      let received = 0;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        received += value.length;
-        if (contentLength > 0) setProgress('下载中...', 0.05 + (received / contentLength) * 0.45);
-      }
-
-      setProgress('解密中...', 0.5);
-      const encBuf = concatBuffers(chunks);
       const mimeType = fileMeta ? fileMeta.type : 'application/octet-stream';
-      const decBlob = await decryptChunked(encBuf, encKey, CHUNK_SIZE, mimeType, p => {
-        setProgress('解密中...', 0.5 + p * 0.48);
-      });
+      const decParts = await decryptStream(
+        resp.body, encKey, CHUNK_SIZE, contentLength,
+        frac => setProgress('下载并解密中...', 0.05 + frac * 0.9)
+      );
+      const decBlob = new Blob(decParts, { type: mimeType });
 
       setProgress('完成!', 1.0);
 
