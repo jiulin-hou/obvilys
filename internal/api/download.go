@@ -1,10 +1,10 @@
 package api
 
 import (
-	"crypto/subtle"
 	"database/sql"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -26,16 +26,14 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check password protection — require auth_key_hash as query param
 	if f.AuthKeyHash != "" {
-		provided := r.URL.Query().Get("auth")
-		if subtle.ConstantTimeCompare([]byte(provided), []byte(f.AuthKeyHash)) != 1 {
+		tok := r.Header.Get("X-Download-Token")
+		if !s.tokens.Consume(tok, id) {
 			http.Error(w, "unauthorized", http.StatusForbidden)
 			return
 		}
 	}
 
-	// Increment download count (atomic check)
 	ok, err := s.db.IncrementDownload(id)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -46,7 +44,6 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Stream file
 	rc, err := s.storage.Open(f.StoragePath)
 	if err != nil {
 		http.Error(w, "file not found on storage", http.StatusInternalServerError)
@@ -55,5 +52,6 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	defer rc.Close()
 
 	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.FormatInt(f.Size, 10))
 	io.Copy(w, rc)
 }
