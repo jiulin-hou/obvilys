@@ -98,3 +98,58 @@ func TestDeleteExpired(t *testing.T) {
 		t.Fatal("active file should still exist")
 	}
 }
+
+func TestVerifyAuthWrongHash(t *testing.T) {
+	store, _ := New(":memory:")
+	defer store.Close()
+
+	f := &model.File{
+		ID: "auth1", EncryptedMeta: []byte("x"), Size: 100, ChunkSize: 65536,
+		CreatedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
+		AuthKeyHash: "correcthash", StoragePath: "/data/auth1",
+	}
+	store.Create(f)
+
+	ok, err := store.VerifyAuth("auth1", "wronghash")
+	if err != nil || ok {
+		t.Error("wrong hash should not verify")
+	}
+
+	ok, err = store.VerifyAuth("auth1", "correcthash")
+	if err != nil || !ok {
+		t.Error("correct hash should verify")
+	}
+}
+
+func TestDeleteExpiredAtomic(t *testing.T) {
+	store, _ := New(":memory:")
+	defer store.Close()
+
+	now := time.Now().UTC()
+	store.Create(&model.File{
+		ID: "exp2", EncryptedMeta: []byte("x"), Size: 10, ChunkSize: 65536,
+		CreatedAt:   now.Add(-2 * time.Hour),
+		ExpiresAt:   now.Add(-1 * time.Hour),
+		StoragePath: "/data/exp2",
+	})
+	store.Create(&model.File{
+		ID: "act2", EncryptedMeta: []byte("x"), Size: 10, ChunkSize: 65536,
+		CreatedAt:   now,
+		ExpiresAt:   now.Add(time.Hour),
+		StoragePath: "/data/act2",
+	})
+
+	paths, err := store.DeleteExpired()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) != 1 || paths[0] != "/data/exp2" {
+		t.Errorf("expected [/data/exp2], got %v", paths)
+	}
+	if _, err := store.Get("act2"); err != nil {
+		t.Fatal("active file should still exist")
+	}
+	if _, err := store.Get("exp2"); err == nil {
+		t.Fatal("expired file should be deleted")
+	}
+}

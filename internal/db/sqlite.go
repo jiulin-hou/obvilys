@@ -1,6 +1,7 @@
 package db
 
 import (
+	"crypto/subtle"
 	"database/sql"
 	"log"
 	"time"
@@ -40,6 +41,10 @@ func New(dsn string) (*Store, error) {
 		storage_path    TEXT NOT NULL
 	)`)
 	if err != nil {
+		return nil, err
+	}
+
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_expires_at ON files(expires_at)`); err != nil {
 		return nil, err
 	}
 
@@ -88,23 +93,29 @@ func (s *Store) IncrementDownload(id string) (bool, error) {
 }
 
 func (s *Store) DeleteExpired() ([]string, error) {
-	rows, err := s.db.Query(
-		`SELECT storage_path FROM files WHERE expires_at < ?`, time.Now().UTC(),
-	)
+	now := time.Now().UTC()
+	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer tx.Rollback()
 
+	rows, err := tx.Query(`SELECT storage_path FROM files WHERE expires_at < ?`, now)
+	if err != nil {
+		return nil, err
+	}
 	var paths []string
 	for rows.Next() {
 		var p string
 		rows.Scan(&p)
 		paths = append(paths, p)
 	}
+	rows.Close()
 
-	_, err = s.db.Exec(`DELETE FROM files WHERE expires_at < ?`, time.Now().UTC())
-	return paths, err
+	if _, err := tx.Exec(`DELETE FROM files WHERE expires_at < ?`, now); err != nil {
+		return nil, err
+	}
+	return paths, tx.Commit()
 }
 
 func (s *Store) VerifyAuth(id, authKeyHash string) (bool, error) {
@@ -113,5 +124,6 @@ func (s *Store) VerifyAuth(id, authKeyHash string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return stored != "" && stored == authKeyHash, nil
+	return stored != "" &&
+		subtle.ConstantTimeCompare([]byte(stored), []byte(authKeyHash)) == 1, nil
 }
