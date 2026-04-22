@@ -39,6 +39,13 @@ func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, we
 	s.mux.HandleFunc("POST /api/file/{id}/auth", s.handleAuth)
 	s.mux.HandleFunc("GET /api/file/{id}/download", s.handleDownload)
 
+	// Admin routes — only active when a token is configured
+	if cfg.Admin.Token != "" {
+		admin := requireAdmin(cfg.Admin.Token)
+		s.mux.HandleFunc("GET /api/admin/files", admin(s.handleListFiles))
+		s.mux.HandleFunc("DELETE /api/admin/files/{id}", admin(s.handleDeleteFile))
+	}
+
 	// Frontend — serve from embedded FS
 	webSub, _ := fs.Sub(webFS, "web")
 	fileServer := http.FileServer(http.FS(webSub))
