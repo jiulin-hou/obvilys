@@ -39,8 +39,16 @@ func (s *Server) handleGetMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+	ip := r.RemoteAddr
+	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+		ip = fwd
+	}
+	if !s.limiter.Allow(ip) {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
 
+	id := r.PathValue("id")
 	var req struct {
 		AuthKeyHash string `json:"auth_key_hash"`
 	}
@@ -59,6 +67,10 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tok := s.tokens.Issue(id)
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	json.NewEncoder(w).Encode(map[string]any{
+		"token":      tok,
+		"expires_in": 60,
+	})
 }

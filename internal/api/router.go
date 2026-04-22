@@ -7,7 +7,9 @@ import (
 
 	"github.com/jeffding/obvilys/config"
 	"github.com/jeffding/obvilys/internal/db"
+	"github.com/jeffding/obvilys/internal/ratelimit"
 	"github.com/jeffding/obvilys/internal/storage"
+	"github.com/jeffding/obvilys/internal/token"
 )
 
 type Server struct {
@@ -15,6 +17,8 @@ type Server struct {
 	db      *db.Store
 	storage storage.Storage
 	mux     *http.ServeMux
+	tokens  *token.Store
+	limiter *ratelimit.Limiter
 }
 
 func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, webFS embed.FS) *Server {
@@ -23,6 +27,8 @@ func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, we
 		db:      database,
 		storage: store,
 		mux:     http.NewServeMux(),
+		tokens:  token.NewStore(),
+		limiter: ratelimit.New(10.0/60.0, 10), // 10 req/min, burst 10
 	}
 
 	// API routes
