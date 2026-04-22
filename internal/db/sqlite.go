@@ -127,3 +127,34 @@ func (s *Store) VerifyAuth(id, authKeyHash string) (bool, error) {
 	return stored != "" &&
 		subtle.ConstantTimeCompare([]byte(stored), []byte(authKeyHash)) == 1, nil
 }
+
+func (s *Store) List() ([]*model.File, error) {
+	rows, err := s.db.Query(
+		`SELECT id, encrypted_meta, size, chunk_size, created_at, expires_at,
+		        max_downloads, download_count, auth_key_hash, password_salt, storage_path
+		 FROM files ORDER BY created_at DESC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var files []*model.File
+	for rows.Next() {
+		f := &model.File{}
+		if err := rows.Scan(
+			&f.ID, &f.EncryptedMeta, &f.Size, &f.ChunkSize,
+			&f.CreatedAt, &f.ExpiresAt, &f.MaxDownloads, &f.DownloadCount,
+			&f.AuthKeyHash, &f.PasswordSalt, &f.StoragePath,
+		); err != nil {
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	return files, rows.Err()
+}
+
+func (s *Store) Delete(id string) error {
+	_, err := s.db.Exec(`DELETE FROM files WHERE id = ?`, id)
+	return err
+}

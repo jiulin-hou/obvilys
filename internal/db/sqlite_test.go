@@ -121,6 +121,56 @@ func TestVerifyAuthWrongHash(t *testing.T) {
 	}
 }
 
+func TestList(t *testing.T) {
+	store, _ := New(":memory:")
+	defer store.Close()
+
+	now := time.Now().UTC()
+	store.Create(&model.File{
+		ID: "list1", EncryptedMeta: []byte("x"), Size: 100, ChunkSize: 65536,
+		CreatedAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour), StoragePath: "/data/list1",
+	})
+	store.Create(&model.File{
+		ID: "list2", EncryptedMeta: []byte("x"), Size: 200, ChunkSize: 65536,
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour), StoragePath: "/data/list2",
+	})
+
+	files, err := store.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 {
+		t.Fatalf("expected 2 files, got %d", len(files))
+	}
+	// ORDER BY created_at DESC → list2 first
+	if files[0].ID != "list2" {
+		t.Errorf("expected list2 first (newest), got %s", files[0].ID)
+	}
+}
+
+func TestDelete(t *testing.T) {
+	store, _ := New(":memory:")
+	defer store.Close()
+
+	store.Create(&model.File{
+		ID: "del1", EncryptedMeta: []byte("x"), Size: 10, ChunkSize: 65536,
+		CreatedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
+		StoragePath: "/data/del1",
+	})
+
+	if err := store.Delete("del1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Get("del1"); err == nil {
+		t.Fatal("expected file to be gone after Delete")
+	}
+
+	// Deleting a non-existent ID must not error
+	if err := store.Delete("nonexistent"); err != nil {
+		t.Errorf("Delete of nonexistent ID should not error: %v", err)
+	}
+}
+
 func TestDeleteExpiredAtomic(t *testing.T) {
 	store, _ := New(":memory:")
 	defer store.Close()
