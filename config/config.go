@@ -15,9 +15,17 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Host    string `toml:"host"`
-	Port    int    `toml:"port"`
-	BaseURL string `toml:"base_url"`
+	Host     string    `toml:"host"`
+	Port     int       `toml:"port"`
+	BaseURL  string    `toml:"base_url"`
+	TLS      TLSConfig `toml:"tls"`
+}
+
+type TLSConfig struct {
+	Enabled  bool   `toml:"enabled"`
+	CertFile string `toml:"cert_file"`
+	KeyFile  string `toml:"key_file"`
+	AutoCert bool   `toml:"auto_cert"`
 }
 
 type StorageConfig struct {
@@ -139,6 +147,8 @@ func parseDuration(s string, defaultVal time.Duration) time.Duration {
 		return defaultVal
 	}
 	switch unit {
+	case "s":
+		return time.Duration(num) * time.Second
 	case "m":
 		return time.Duration(num) * time.Minute
 	case "h":
