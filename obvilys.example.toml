@@ -1,7 +1,13 @@
 [server]
 host = "0.0.0.0"
 port = 8080
-base_url = "http://localhost:8080"
+base_url = "https://localhost:8080"
+
+# TLS — required for mobile (Web Crypto API needs secure context)
+[server.tls]
+auto_cert = true    # auto-generate self-signed cert for dev
+# cert_file = ""    # path to custom cert
+# key_file = ""     # path to custom key
 
 [storage]
 type = "local"
@@ -21,3 +27,7 @@ default_expiry = "24h"
 
 [cleanup]
 interval = "5m"
+
+[admin]
+# token = "change-me"   # uncomment and set to enable admin API
+                         # GET /api/admin/files  DELETE /api/admin/files/{id}

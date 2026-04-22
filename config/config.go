@@ -12,6 +12,7 @@ type Config struct {
 	Storage StorageConfig `toml:"storage"`
 	Limits  LimitsConfig  `toml:"limits"`
 	Cleanup CleanupConfig `toml:"cleanup"`
+	Admin   AdminConfig   `toml:"admin"`
 }
 
 type ServerConfig struct {
@@ -50,6 +51,10 @@ type LimitsConfig struct {
 
 type CleanupConfig struct {
 	Interval string `toml:"interval"`
+}
+
+type AdminConfig struct {
+	Token string `toml:"token"`
 }
 
 func (c *Config) MaxFileSizeBytes() int64 {
