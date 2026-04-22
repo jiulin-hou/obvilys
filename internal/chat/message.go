@@ -11,6 +11,8 @@ const (
 	MsgJoin       MsgType = "join"
 	MsgLeave      MsgType = "leave"
 	MsgRoomClosed MsgType = "room_closed"
+	MsgOwnerAway  MsgType = "owner_away"
+	MsgOwnerBack  MsgType = "owner_back"
 )
 
 // InMessage is what the client sends over WebSocket.
@@ -31,6 +33,7 @@ type OutMessage struct {
 	UserID        string  `json:"user_id,omitempty"`
 	Online        int     `json:"online,omitempty"`
 	Reason        string  `json:"reason,omitempty"`
+	Deadline      int64   `json:"deadline,omitempty"`
 	Timestamp     int64   `json:"ts,omitempty"`
 }
 
