@@ -13,12 +13,13 @@ import (
 )
 
 type Server struct {
-	cfg     *config.Config
-	db      *db.Store
-	storage storage.Storage
-	mux     *http.ServeMux
-	tokens  *token.Store
-	limiter *ratelimit.Limiter
+	cfg           *config.Config
+	db            *db.Store
+	storage       storage.Storage
+	mux           *http.ServeMux
+	tokens        *token.Store
+	limiter       *ratelimit.Limiter
+	uploadLimiter *ratelimit.Limiter
 }
 
 func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, webFS embed.FS) *Server {
@@ -28,7 +29,8 @@ func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, we
 		storage: store,
 		mux:     http.NewServeMux(),
 		tokens:  token.NewStore(),
-		limiter: ratelimit.New(10.0/60.0, 10), // 10 req/min, burst 10
+		limiter:       ratelimit.New(10.0/60.0, 10),    // 10 req/min, burst 10
+		uploadLimiter: ratelimit.New(10.0/60.0, 5),     // 10 req/min, burst 5
 	}
 
 	// API routes

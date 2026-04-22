@@ -19,6 +19,15 @@ func generateID() string {
 }
 
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
+	ip := r.RemoteAddr
+	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+		ip = fwd
+	}
+	if !s.uploadLimiter.Allow(ip) {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
+
 	// Enforce max file size
 	maxSize := s.cfg.MaxFileSizeBytes()
 	r.Body = http.MaxBytesReader(w, r.Body, maxSize+4096) // +4096 for multipart overhead
