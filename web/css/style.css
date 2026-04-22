@@ -56,6 +56,54 @@ header p {
   max-width: 520px;
 }
 
+/* Tabs */
+.tabs {
+  display: flex;
+  width: 100%;
+  max-width: 520px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-bottom: none;
+}
+
+.tab-btn {
+  flex: 1;
+  padding: 0.75rem 1rem;
+  background: var(--surface2);
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.tab-btn:not(:last-child) {
+  border-right: 1px solid var(--border);
+}
+
+.tab-btn.active {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.tab-btn.active::after {
+  content: '';
+  display: block;
+  height: 2px;
+  background: var(--accent);
+  margin-top: 0.6rem;
+  border-radius: 999px;
+}
+
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+.card.tab-card {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
 /* Drop zone */
 .drop-zone {
   border: 2px dashed var(--border);
