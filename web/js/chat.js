@@ -194,8 +194,29 @@
           addSystemMsg('有人离开了聊天室');
           break;
         case 'room_closed':
-          addSystemMsg('聊天室已关闭: ' + (msg.reason === 'owner_left' ? '房主已离开' : '房间已被关闭'));
+          addSystemMsg('聊天室已关闭: ' + (
+            msg.reason === 'owner_left'    ? '房主已离开' :
+            msg.reason === 'owner_timeout' ? '房主未能重新连接' :
+            '房间已被关闭'
+          ));
           ws.close();
+          break;
+        case 'owner_away': {
+          const banner = document.getElementById('ownerAwayBanner');
+          const countdownEl = document.getElementById('ownerAwayCountdown');
+          banner.style.display = '';
+          const deadline = msg.deadline * 1000;
+          const tick = () => {
+            const secs = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+            countdownEl.textContent = secs;
+            if (secs > 0) setTimeout(tick, 1000);
+          };
+          tick();
+          break;
+        }
+        case 'owner_back':
+          document.getElementById('ownerAwayBanner').style.display = 'none';
+          addSystemMsg('房主已重新连接');
           break;
       }
     } catch (e) {
