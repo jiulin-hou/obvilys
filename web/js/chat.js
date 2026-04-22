@@ -85,6 +85,7 @@
   const fileSendBtn = document.getElementById('fileSendBtn');
   const roomCodeEl = document.getElementById('roomCode');
   const onlineCountEl = document.getElementById('onlineCount');
+  const maxMembers = roomInfo.max_members;
 
   let selectedFile = null;
 
@@ -119,7 +120,7 @@
   }
 
   function updateOnline(n) {
-    onlineCountEl.textContent = n + ' 人在线';
+    onlineCountEl.textContent = n + '/' + maxMembers + ' 人在线';
   }
 
   // --- Encrypt/Decrypt text messages ---
