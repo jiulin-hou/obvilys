@@ -93,7 +93,7 @@ func (s *Server) handleChatWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	room.HandleNewConnection(r.Context(), conn)
+	room.HandleNewConnection(r.Context(), conn, r.URL.Query().Get("auth"))
 }
 
 // POST /api/chat/{id}/upload

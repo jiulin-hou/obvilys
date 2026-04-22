@@ -17,9 +17,11 @@ type Room struct {
 	config  RoomConfig
 	ownerID string
 
-	mu      sync.RWMutex
-	clients map[string]*Client
-	files   map[string]string // fileID -> storage path
+	mu             sync.RWMutex
+	clients        map[string]*Client
+	files          map[string]string // fileID -> storage path
+	ownerGoneTimer *time.Timer       // non-nil during grace period
+	gracePeriod    time.Duration     // default 2 minutes; override in tests
 
 	hub    *Hub
 	closed bool
@@ -27,14 +29,15 @@ type Room struct {
 
 func newRoom(cfg RoomConfig, hub *Hub) *Room {
 	return &Room{
-		config:  cfg,
-		clients: make(map[string]*Client),
-		files:   make(map[string]string),
-		hub:     hub,
+		config:      cfg,
+		clients:     make(map[string]*Client),
+		files:       make(map[string]string),
+		hub:         hub,
+		gracePeriod: 2 * time.Minute,
 	}
 }
 
-func (r *Room) join(c *Client) bool {
+func (r *Room) join(c *Client, authHash string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -45,25 +48,45 @@ func (r *Room) join(c *Client) bool {
 		return false
 	}
 
-	// First joiner becomes owner
-	if len(r.clients) == 0 {
+	// Detect owner reconnect: grace period active + auth hash matches
+	ownerReturning := r.ownerGoneTimer != nil &&
+		r.config.AuthKeyHash != "" &&
+		authHash == r.config.AuthKeyHash
+
+	if ownerReturning {
+		r.ownerGoneTimer.Stop()
+		r.ownerGoneTimer = nil
+		r.ownerID = c.id
+	} else if len(r.clients) == 0 {
+		// First joiner becomes owner
 		r.ownerID = c.id
 	}
 
 	r.clients[c.id] = c
 	online := len(r.clients)
 
-	// Broadcast join event
-	evt, _ := json.Marshal(OutMessage{
-		Type:   MsgJoin,
-		UserID: c.id,
-		Online: online,
-	})
-	for _, other := range r.clients {
-		if other.id != c.id {
-			select {
-			case other.send <- evt:
-			default:
+	if ownerReturning {
+		evt, _ := json.Marshal(OutMessage{Type: MsgOwnerBack})
+		for _, other := range r.clients {
+			if other.id != c.id {
+				select {
+				case other.send <- evt:
+				default:
+				}
+			}
+		}
+	} else {
+		evt, _ := json.Marshal(OutMessage{
+			Type:   MsgJoin,
+			UserID: c.id,
+			Online: online,
+		})
+		for _, other := range r.clients {
+			if other.id != c.id {
+				select {
+				case other.send <- evt:
+				default:
+				}
 			}
 		}
 	}
@@ -83,30 +106,67 @@ func (r *Room) leave(c *Client) {
 	isOwner := c.id == r.ownerID
 	online := len(r.clients)
 
-	if isOwner || r.closed {
-		// Owner left — close room
-		r.closed = true
-		// Notify remaining clients
+	if r.closed {
+		// Already closing — finish cleanup
+		r.mu.Unlock()
+		return
+	}
+
+	if isOwner {
+		remaining := len(r.clients) // already removed from map above
+		if remaining == 0 {
+			// Nobody left — destroy immediately
+			r.closed = true
+			filePaths := make([]string, 0, len(r.files))
+			for _, p := range r.files {
+				filePaths = append(filePaths, p)
+			}
+			r.mu.Unlock()
+			r.hub.destroyRoom(r.config.ID, filePaths)
+			return
+		}
+
+		// Start grace period
+		deadline := time.Now().Add(r.gracePeriod)
 		evt, _ := json.Marshal(OutMessage{
-			Type:   MsgRoomClosed,
-			Reason: "owner_left",
+			Type:     MsgOwnerAway,
+			Deadline: deadline.Unix(),
 		})
 		for _, other := range r.clients {
 			select {
 			case other.send <- evt:
 			default:
 			}
-			other.close()
 		}
-		r.clients = make(map[string]*Client)
-		filePaths := make([]string, 0, len(r.files))
-		for _, p := range r.files {
-			filePaths = append(filePaths, p)
-		}
-		r.mu.Unlock()
 
-		// Cleanup temp files and remove room from hub
-		r.hub.destroyRoom(r.config.ID, filePaths)
+		r.ownerGoneTimer = time.AfterFunc(r.gracePeriod, func() {
+			r.mu.Lock()
+			if r.closed || r.ownerGoneTimer == nil {
+				r.mu.Unlock()
+				return
+			}
+			r.closed = true
+			closeEvt, _ := json.Marshal(OutMessage{
+				Type:   MsgRoomClosed,
+				Reason: "owner_timeout",
+			})
+			for _, other := range r.clients {
+				select {
+				case other.send <- closeEvt:
+				default:
+				}
+				other.close()
+			}
+			r.clients = make(map[string]*Client)
+			filePaths := make([]string, 0, len(r.files))
+			for _, p := range r.files {
+				filePaths = append(filePaths, p)
+			}
+			r.ownerGoneTimer = nil
+			r.mu.Unlock()
+			r.hub.destroyRoom(r.config.ID, filePaths)
+		})
+		r.mu.Unlock()
 		return
 	}
 
@@ -190,14 +250,14 @@ func (r *Room) GetFilePath(fileID string) (string, bool) {
 }
 
 // HandleNewConnection accepts a new WebSocket client into the room.
-func (r *Room) HandleNewConnection(ctx context.Context, conn *websocket.Conn) {
+func (r *Room) HandleNewConnection(ctx context.Context, conn *websocket.Conn, authHash string) {
 	b := make([]byte, 8)
 	rand.Read(b)
 	clientID := hex.EncodeToString(b)
 
 	c := newClient(clientID, conn, r)
 
-	if !r.join(c) {
+	if !r.join(c, authHash) {
 		conn.Close(websocket.StatusPolicyViolation, "room full or closed")
 		return
 	}
