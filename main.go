@@ -29,7 +29,14 @@ func main() {
 	configPath := flag.String("config", "", "path to config file")
 	flag.Parse()
 
-	cfg, err := config.Load(*configPath)
+	cp := *configPath
+	if cp == "" {
+		if _, err := os.Stat("obvilys.toml"); err == nil {
+			cp = "obvilys.toml"
+		}
+	}
+
+	cfg, err := config.Load(cp)
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
 	}
@@ -61,29 +68,25 @@ func main() {
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 
-	// Auto-generate self-signed TLS cert for secure context (Web Crypto API requires HTTPS)
-	certFile := "./data/cert.pem"
-	keyFile := "./data/key.pem"
-	if err := tlscert.EnsureSelfSigned(certFile, keyFile); err != nil {
-		log.Fatalf("failed to generate TLS cert: %v", err)
-	}
-
-	httpSrv := &http.Server{
-		Addr:    addr,
-		Handler: srv,
-	}
-
-	// Graceful shutdown
-	go func() {
-		<-ctx.Done()
-		log.Println("Obvilys shutting down...")
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownCancel()
-		httpSrv.Shutdown(shutdownCtx)
-	}()
-
-	log.Printf("Obvilys starting on https://%s", addr)
-	if err := httpSrv.ListenAndServeTLS(certFile, keyFile); err != http.ErrServerClosed {
-		log.Fatalf("server error: %v", err)
+	if cfg.Server.TLS.Enabled || cfg.Server.TLS.AutoCert {
+		certFile := cfg.Server.TLS.CertFile
+		keyFile := cfg.Server.TLS.KeyFile
+		if certFile == "" {
+			certFile = "./data/cert.pem"
+		}
+		if keyFile == "" {
+			keyFile = "./data/key.pem"
+		}
+		if cfg.Server.TLS.AutoCert {
+			if err := tlscert.EnsureSelfSigned(certFile, keyFile); err != nil {
+				log.Fatalf("failed to generate self-signed cert: %v", err)
+			}
+			log.Printf("Using auto-generated self-signed certificate")
+		}
+		log.Printf("Obvilys starting on %s (HTTPS)", addr)
+		log.Fatal(http.ListenAndServeTLS(addr, certFile, keyFile, srv))
+	} else {
+		log.Printf("Obvilys starting on %s", addr)
+		log.Fatal(http.ListenAndServe(addr, srv))
 	}
 }
