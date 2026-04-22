@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"time"
 )
 
 func (s *Server) handleGetMeta(w http.ResponseWriter, r *http.Request) {
@@ -15,6 +16,11 @@ func (s *Server) handleGetMeta(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+
+	if time.Now().UTC().After(f.ExpiresAt) {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 
