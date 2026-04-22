@@ -21,8 +21,8 @@ async function importKey(encoded) {
   return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
 }
 
-// Encrypt a Blob into an ArrayBuffer of concatenated chunks.
-// Each chunk: 12-byte IV + encrypted bytes (includes 16-byte GCM tag).
+// Encrypt a Blob into an encrypted Blob of concatenated chunks.
+// Returns a Blob (not ArrayBuffer) to avoid an extra full-file copy in memory.
 async function encryptChunked(blob, key, chunkSize = CHUNK_SIZE, onProgress) {
   const parts = [];
   let offset = 0;
@@ -41,7 +41,7 @@ async function encryptChunked(blob, key, chunkSize = CHUNK_SIZE, onProgress) {
     if (onProgress) onProgress(done / total);
   }
 
-  return concatBuffers(parts);
+  return new Blob(parts, { type: 'application/octet-stream' });
 }
 
 // Decrypt an ArrayBuffer produced by encryptChunked back to a Blob.
@@ -64,6 +64,57 @@ async function decryptChunked(buf, key, chunkSize = CHUNK_SIZE, mimeType = 'appl
   }
 
   return new Blob(parts, { type: mimeType });
+}
+
+// Stream-decrypt a fetch Response body without buffering the full ciphertext.
+// Processes encrypted chunks (12-byte IV + data + 16-byte GCM tag) as
+// network data arrives using a carry buffer to handle chunk boundary splits.
+// Returns an array of decrypted ArrayBuffers; pass to new Blob(parts, {type}).
+async function decryptStream(responseBody, key, chunkSize, contentLength, onProgress) {
+  const encChunkSize = 12 + chunkSize + 16;
+  const reader = responseBody.getReader();
+  const parts = [];
+  let carry = new Uint8Array(0);
+  let received = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+
+    let chunk;
+    if (done) {
+      chunk = carry;
+    } else {
+      received += value.length;
+      if (onProgress && contentLength > 0) onProgress(received / contentLength);
+      const merged = new Uint8Array(carry.length + value.length);
+      merged.set(carry, 0);
+      merged.set(value, carry.length);
+      chunk = merged;
+    }
+
+    let offset = 0;
+    if (done) {
+      // Final chunk is smaller than encChunkSize; minimum valid = 12 IV + 1 data + 16 tag
+      if (chunk.length >= 29) {
+        const iv = chunk.slice(0, 12);
+        const cipher = chunk.slice(12);
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+        parts.push(plain);
+      }
+      break;
+    } else {
+      while (offset + encChunkSize <= chunk.length) {
+        const iv = chunk.slice(offset, offset + 12);
+        const cipher = chunk.slice(offset + 12, offset + encChunkSize);
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+        parts.push(plain);
+        offset += encChunkSize;
+      }
+      carry = chunk.slice(offset);
+    }
+  }
+
+  return parts;
 }
 
 // Encrypt JSON metadata (filename, MIME type, size) with the same key.
