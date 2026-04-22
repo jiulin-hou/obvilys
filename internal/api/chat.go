@@ -28,6 +28,15 @@ func (s *Server) verifyChatAuth(w http.ResponseWriter, r *http.Request, room *ch
 
 // POST /api/chat/create
 func (s *Server) handleChatCreate(w http.ResponseWriter, r *http.Request) {
+	ip := r.RemoteAddr
+	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+		ip = fwd
+	}
+	if !s.limiter.Allow(ip) {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
+
 	var req struct {
 		MaxMembers   int    `json:"max_members"`
 		AuthKeyHash  string `json:"auth_key_hash"`
@@ -77,6 +86,15 @@ func (s *Server) handleChatInfo(w http.ResponseWriter, r *http.Request) {
 
 // GET /ws/chat/{id}
 func (s *Server) handleChatWS(w http.ResponseWriter, r *http.Request) {
+	ip := r.RemoteAddr
+	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+		ip = fwd
+	}
+	if !s.limiter.Allow(ip) {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
+
 	id := r.PathValue("id")
 	room := s.hub.GetRoom(id)
 	if room == nil {

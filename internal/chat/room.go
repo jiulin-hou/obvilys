@@ -113,8 +113,7 @@ func (r *Room) leave(c *Client) {
 	}
 
 	if isOwner {
-		remaining := len(r.clients) // already removed from map above
-		if remaining == 0 {
+		if online == 0 {
 			// Nobody left — destroy immediately
 			r.closed = true
 			filePaths := make([]string, 0, len(r.files))

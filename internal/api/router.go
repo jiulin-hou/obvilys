@@ -32,8 +32,8 @@ func NewServer(cfg *config.Config, database *db.Store, store storage.Storage, hu
 		hub:     hub,
 		mux:     http.NewServeMux(),
 		tokens:  token.NewStore(),
-		limiter:       ratelimit.New(10.0/60.0, 10),    // 10 req/min, burst 10
-		uploadLimiter: ratelimit.New(10.0/60.0, 5),     // 10 req/min, burst 5
+		limiter:       ratelimit.New(10.0/60.0, 10), // 10 req/min, burst 10
+		uploadLimiter: ratelimit.New(10.0/60.0, 5),  // 10 req/min, burst 5
 	}
 
 	// File sharing API routes

@@ -131,6 +131,10 @@ func (h *Hub) sweep() {
 		if ok && (r.onlineCount() == 0 || time.Since(r.createdAt()) > maxRoomAge) {
 			r.mu.Lock()
 			r.closed = true
+			if r.ownerGoneTimer != nil {
+				r.ownerGoneTimer.Stop()
+				r.ownerGoneTimer = nil
+			}
 			filePaths := make([]string, 0, len(r.files))
 			for _, p := range r.files {
 				filePaths = append(filePaths, p)
