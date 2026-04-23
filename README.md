@@ -9,11 +9,26 @@
 - **零知识** — 加密密钥仅存在于分享链接的 `#` 片段中，服务器永远不可见
 - **自托管** — 单二进制文件，零外部依赖
 
+## 下载
+
+前往 [Releases](../../releases) 页面，根据你的系统下载对应压缩包：
+
+| 平台 | 文件 |
+|------|------|
+| Windows (64位) | `obvilys-*-windows-amd64.zip` |
+| Windows (ARM) | `obvilys-*-windows-arm64.zip` |
+| macOS (Intel) | `obvilys-*-darwin-amd64.tar.gz` |
+| macOS (Apple Silicon) | `obvilys-*-darwin-arm64.tar.gz` |
+| Linux (64位) | `obvilys-*-linux-amd64.tar.gz` |
+| Linux (ARM) | `obvilys-*-linux-arm64.tar.gz` |
+
+解压后得到可执行文件和示例配置，按下方步骤启动即可。
+
 ## 快速启动
 
-### 1. 下载
+### 1. 配置
 
-从 [Releases](../../releases) 页面下载对应平台的压缩包，解压得到可执行文件。
+复制示例配置并按需修改：
 
 ### 2. 配置
 
