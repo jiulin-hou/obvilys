@@ -1,3 +1,22 @@
-.worktrees/
+# Build output
 obvilys
+obvilys.exe
+dist/
+
+# Runtime data
 data/
+
+# Config with real secrets
+obvilys.toml
+
+# TLS certs (in case generated outside data/)
+*.pem
+*.key
+*.crt
+
+# Worktrees
+.worktrees/
+
+# OS
+.DS_Store
+Thumbs.db
